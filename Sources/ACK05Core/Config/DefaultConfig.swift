@@ -20,9 +20,14 @@ public enum DefaultConfig {
             .dialCCW: .scroll(direction: .down, amount: 3),
         ]
         let defaultProfile = Profile(id: "default", name: "Default", bindings: bindings)
+        // profileCycleButton is nil by default: K11 (dial click) has no
+        // distinguishable HID signature over BLE (firmware reserves it for
+        // pairing-mode), so it cannot be used as a software-mappable button.
+        // Users who want remote-driven cycling can set this to any other button
+        // (e.g. "b10") in their config at the cost of that key's action.
         return Config(version: 1,
                       activeProfileId: "default",
-                      profileCycleButton: .dialClick,
+                      profileCycleButton: nil,
                       appOverrides: [],
                       profiles: [defaultProfile])
     }

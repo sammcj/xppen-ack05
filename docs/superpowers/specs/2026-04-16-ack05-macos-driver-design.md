@@ -480,3 +480,24 @@ All default key events arrive as Report ID `0x06`, 8 bytes: `[0x06, modifiers, s
 3. Entries expire after 50 ms regardless, preventing stuck-swallow state from ghost IOHID reports.
 
 Trade-off: if the user presses the same key combination on their real keyboard within 50 ms of an ACK05 press, it would also be swallowed. For a shortcut remote paired via BLE the physical cadence makes this very unlikely; we document it as a known edge case.
+
+## 14. K11 (dial click) findings (2026-04-17)
+
+Hunted K11 across all HID collections the ACK05 exposes over BLE. Probe script
+`scripts/probe-k11.swift` matched four candidate (usagePage, usage) tuples:
+Generic Desktop/Mouse, Generic Desktop/Keyboard, Digitizer/Pen, vendor `0xFF0A`.
+macOS returned three `IOHIDDevice` handles, all presenting as
+`usagePage=0x01 usage=0x02` — the BLE stack collapses the multi-collection
+descriptor into a single logical surface over HID-over-GATT.
+
+Pressing only K11 produced two all-zero keyboard reports
+(`06 00 00 00 00 00 00 00`) and nothing else — no mouse event, no digitizer
+event, no distinctive keyboard signature. An idle empty report is
+indistinguishable from any legitimate "no keys pressed" update, so K11 cannot
+be reliably detected as a software button on BLE.
+
+**Impact:**
+- `profileCycleButton` default changed from `.dialClick` to `nil`.
+- K11 remains the hardware pairing trigger (6-second hold).
+- Users who want remote-initiated profile cycling can bind any other
+  (keystroke-emitting) button to it manually.
