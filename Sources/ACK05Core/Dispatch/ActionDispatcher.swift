@@ -2,27 +2,29 @@ import Foundation
 import os
 
 public final class ActionDispatcher {
-    public var config: Config
+    public let resolver: ProfileResolver
     private let sink: (Action) -> Void
     private let log = Logger(subsystem: "dev.sodae.ack05", category: "Dispatcher")
 
     /// - Parameters:
-    ///   - config: the loaded config. Mutate in place via `reload(config:)` for hot-swaps.
-    ///   - sink: where to send resolved actions. Production wiring will call
+    ///   - resolver: resolves the active profile per `handle(event:)` call,
+    ///               combining manual overrides, app overrides, and the base
+    ///               profile. Ownership stays with the dispatcher so callers
+    ///               reach it via `dispatcher.resolver.*`.
+    ///   - sink: where to send resolved actions. Production wiring calls
     ///           `Self.executor(for:).execute()`; tests inject a recording closure.
-    public init(config: Config, sink: @escaping (Action) -> Void) {
-        self.config = config
+    public init(resolver: ProfileResolver, sink: @escaping (Action) -> Void) {
+        self.resolver = resolver
         self.sink = sink
     }
 
-    public func reload(config: Config) { self.config = config }
+    public func reload(config: Config) { resolver.reload(config: config) }
 
     public func handle(event: ButtonEvent) {
-        // Skip release edges; actions fire on press or pulse only.
         guard event.kind != .released else { return }
 
-        guard let profile = config.profiles.first(where: { $0.id == config.activeProfileId }) else {
-            log.error("active profile \(self.config.activeProfileId, privacy: .public) not found")
+        guard let profile = resolver.currentProfile() else {
+            log.error("no active profile resolvable")
             return
         }
         guard let wrapped = profile.bindings[event.button], let action = wrapped else { return }

@@ -14,7 +14,15 @@ do {
     exit(1)
 }
 
-let dispatcher = ActionDispatcher(config: config) { action in
+let resolver = ProfileResolver(config: config)
+let appWatcher = AppWatcher()
+appWatcher.onChange = { bundleID in
+    resolver.setFrontmostBundle(bundleID)
+    log.debug("frontmost app: \(bundleID ?? "nil", privacy: .public)")
+}
+appWatcher.start()
+
+let dispatcher = ActionDispatcher(resolver: resolver) { action in
     do {
         try ActionDispatcher.executor(for: action).execute()
     } catch {

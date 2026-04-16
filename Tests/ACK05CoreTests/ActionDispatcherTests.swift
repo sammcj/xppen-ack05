@@ -3,6 +3,10 @@ import XCTest
 
 final class ActionDispatcherTests: XCTestCase {
 
+    func makeDispatcher(_ config: Config, sink: @escaping (Action) -> Void) -> ActionDispatcher {
+        ActionDispatcher(resolver: ProfileResolver(config: config), sink: sink)
+    }
+
     func test_dispatch_usesActiveProfileBinding() {
         let profile = Profile(id: "p", name: "P", bindings: [.b1: .shell(command: "true")])
         let config = Config(version: 1,
@@ -11,7 +15,7 @@ final class ActionDispatcherTests: XCTestCase {
                             appOverrides: [],
                             profiles: [profile])
         var dispatched: [Action] = []
-        let dispatcher = ActionDispatcher(config: config) { action in
+        let dispatcher = makeDispatcher(config) { action in
             dispatched.append(action)
         }
         dispatcher.handle(event: ButtonEvent(button: .b1, kind: .pressed))
@@ -23,7 +27,7 @@ final class ActionDispatcherTests: XCTestCase {
         let config = Config(version: 1, activeProfileId: "p", profileCycleButton: nil,
                             appOverrides: [], profiles: [profile])
         var dispatched: [Action] = []
-        let dispatcher = ActionDispatcher(config: config) { dispatched.append($0) }
+        let dispatcher = makeDispatcher(config) { dispatched.append($0) }
         dispatcher.handle(event: ButtonEvent(button: .b1, kind: .released))
         XCTAssertEqual(dispatched, [])
     }
@@ -33,7 +37,7 @@ final class ActionDispatcherTests: XCTestCase {
         let config = Config(version: 1, activeProfileId: "p", profileCycleButton: nil,
                             appOverrides: [], profiles: [profile])
         var dispatched: [Action] = []
-        let dispatcher = ActionDispatcher(config: config) { dispatched.append($0) }
+        let dispatcher = makeDispatcher(config) { dispatched.append($0) }
         dispatcher.handle(event: ButtonEvent(button: .b1, kind: .pressed))
         XCTAssertEqual(dispatched, [])
     }
@@ -43,8 +47,38 @@ final class ActionDispatcherTests: XCTestCase {
         let config = Config(version: 1, activeProfileId: "p", profileCycleButton: nil,
                             appOverrides: [], profiles: [profile])
         var dispatched: [Action] = []
-        let dispatcher = ActionDispatcher(config: config) { dispatched.append($0) }
+        let dispatcher = makeDispatcher(config) { dispatched.append($0) }
         dispatcher.handle(event: ButtonEvent(button: .dialCW, kind: .pulse))
         XCTAssertEqual(dispatched, [.scroll(direction: .up, amount: 3)])
+    }
+
+    func test_dispatch_appOverrideSwitchesProfile() {
+        let base = Profile(id: "base", name: "Base", bindings: [.b1: .shell(command: "echo base")])
+        let override = Profile(id: "ps", name: "PS", bindings: [.b1: .shell(command: "echo ps")])
+        let config = Config(version: 1,
+                            activeProfileId: "base",
+                            profileCycleButton: nil,
+                            appOverrides: [AppOverride(bundleId: "com.adobe.Photoshop", profileId: "ps")],
+                            profiles: [base, override])
+        var dispatched: [Action] = []
+        let dispatcher = makeDispatcher(config) { dispatched.append($0) }
+        dispatcher.resolver.setFrontmostBundle("com.adobe.Photoshop")
+        dispatcher.handle(event: ButtonEvent(button: .b1, kind: .pressed))
+        XCTAssertEqual(dispatched, [.shell(command: "echo ps")])
+    }
+
+    func test_dispatch_manualOverrideWins() {
+        let base = Profile(id: "base", name: "Base", bindings: [.b1: .shell(command: "echo base")])
+        let custom = Profile(id: "custom", name: "Custom", bindings: [.b1: .shell(command: "echo custom")])
+        let config = Config(version: 1,
+                            activeProfileId: "base",
+                            profileCycleButton: nil,
+                            appOverrides: [],
+                            profiles: [base, custom])
+        var dispatched: [Action] = []
+        let dispatcher = makeDispatcher(config) { dispatched.append($0) }
+        dispatcher.resolver.setManualOverride("custom")
+        dispatcher.handle(event: ButtonEvent(button: .b1, kind: .pressed))
+        XCTAssertEqual(dispatched, [.shell(command: "echo custom")])
     }
 }
