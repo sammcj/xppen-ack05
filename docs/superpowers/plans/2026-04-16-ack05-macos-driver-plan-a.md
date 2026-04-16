@@ -662,7 +662,7 @@ public final class HIDDevice {
 
         reportBuffer.withUnsafeMutableBufferPointer { buf in
             let ctx = Unmanaged.passUnretained(self).toOpaque()
-            IOHIDDeviceRegisterInputReportCallback(device, buf.baseAddress!, buf.count, { ctx, _, _, reportID, report, length in
+            IOHIDDeviceRegisterInputReportCallback(device, buf.baseAddress!, buf.count, { ctx, _, _, _, reportID, report, length in
                 guard let ctx else { return }
                 let me = Unmanaged<HIDDevice>.fromOpaque(ctx).takeUnretainedValue()
                 let bytes = Array(UnsafeBufferPointer(start: report, count: length))
