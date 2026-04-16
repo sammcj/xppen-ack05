@@ -385,3 +385,47 @@ Personal use, not production. Emphasis on physical verification (real device) ov
 - **Extra non-zero bytes in the 32-byte report** (offsets 4–6). May carry battery, connection, or dial-mode state. Investigate in M1, fold into `ReportParser` only if useful.
 - **BLE reconnection reliability after macOS updates.** Community reports pairing loss after major macOS updates. Mitigation: clear documentation in README, no code change expected.
 - **Stuck-bit timeout value** (currently 5 s). May need tuning based on real-world BLE dropout patterns.
+
+## 12. M1 spike results (2026-04-16)
+
+### What happened
+Ran `scripts/spike-ble-bitmask.swift` against a paired ACK05 over Bluetooth.
+
+**Device enumeration:**
+- Product: `Shortcut Remote`
+- Transport: `Bluetooth Low Energy`
+- Primary usage page/usage: `0x0001 / 0x0002` (Generic Desktop / Mouse)
+- Report descriptor (286 bytes) exposes exactly four top-level collections:
+  - Mouse with Report ID `0x09` (pen-style pointer w/ pressure)
+  - Mouse with Report ID `0x01`
+  - Keyboard with Report ID `0x06` (standard 8-byte modifier + 6-scancode layout)
+  - Digitizer/Pen with Report ID `0x07`
+- **No `0xFF0A` vendor collection is present** over BLE.
+
+**Bitmask-mode activation attempts:**
+- `IOHIDDeviceSetReport(kIOHIDReportTypeOutput, reportID 0x02, MAGIC)` → `0xe00002f0` = `kIOReturnUnsupported`
+- `IOHIDDeviceSetReport(kIOHIDReportTypeFeature, reportID 0x02, MAGIC)` → `0xe00002f0` = `kIOReturnUnsupported`
+
+### Verdict
+**Approach 1 (vendor bitmask mode) is unreachable over BLE.** The firmware only exposes vendor HID collection on USB. BLE endpoint rejects the magic packet at the HID layer.
+
+### Pivot: adopt Approach 2
+Input-layer architecture shifts from "read vendor bitmask reports" to "identify ACK05 keystrokes at the event layer and rewrite/swallow them." Two sub-variants pending one further data point:
+
+- **2a (preferred):** Match `IOHIDManager` on the keyboard collection (`usagePage=0x01`, `usage=0x06`) and read Report ID `0x06` directly. Scancodes identify which button was pressed. Pair with a `CGEventTap` to swallow the corresponding `NSEvent.keyDown` so the focused app doesn't also receive it.
+- **2b (fallback):** Pure `CGEventTap` at `.cgHIDEventTap` with `.tapOptionDefault`. Match events by the ACK05's specific keystroke patterns (Ctrl+Z, Ctrl+C, Ctrl+V, dial = Ctrl+/Ctrl-). Swallow by returning `nil`.
+
+**Decision criterion:** whether `IOHIDManager` with a keyboard-collection match actually delivers input reports for a BLE HID keyboard on this macOS version. Resolved by a second spike run that includes button presses during the listen window.
+
+### What this means for the rest of Plan A
+- `ReportParser` (Task 3) — its 32-byte bitmask format is unused; delete.
+- `BitmaskMode` (Task 4) — never called; delete.
+- `HIDDevice` (Task 5) — wholesale replaced with `EventTapDevice` (or a keyboard-collection `IOHIDManager` in 2a).
+- `Config` / `Actions` / `KeyCodeMap` / `ActionDispatcher` — unchanged.
+- `ack05d` main — rewires the input producer to the new type; same dispatcher and executor stack below it.
+
+### Additional permission
+`CGEventTap` with `.tapOptionDefault` needs Accessibility. Already in the permission list; no new prompts.
+
+### Known risk on macOS 26+
+External (BLE) keyboards may bypass `CGEventTap` on newer macOS. If detected, fallback-of-fallback is a DriverKit HID driver — out of scope here, would require user to rethink the "no kext/DriverKit" constraint.

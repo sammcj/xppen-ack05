@@ -46,21 +46,32 @@ for device in devices {
     let bufferSize = 64
     let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: bufferSize)
     reportBuffers.append(buffer)
-    IOHIDDeviceRegisterInputReportCallback(device, buffer, bufferSize, { _, _, _, reportID, report, length in
+    IOHIDDeviceRegisterInputReportCallback(device, buffer, bufferSize, { _, _, _, _, reportID, report, length in
         let bytes = Array(UnsafeBufferPointer(start: report, count: length))
-        let hex = bytes.prefix(16).map { String(format: "%02x", $0) }.joined(separator: " ")
-        print("report id=0x\(String(format: "%02x", reportID)) len=\(length) first16=\(hex)")
+        let hex = bytes.map { String(format: "%02x", $0) }.joined(separator: " ")
+        print("report id=0x\(String(format: "%02x", reportID)) len=\(length) bytes=\(hex)")
     }, nil)
 }
 
-// Send the magic packet as an Output report (report ID = 0x02) on the vendor collection.
+// Try sending the magic packet on every matched device, since on BLE the vendor
+// collection (usagePage 0xFF0A) may not be exposed. We'll compare behaviour
+// before/after the packet to see if the device changes report format.
 for device in devices {
     let usagePage = (IOHIDDeviceGetProperty(device, kIOHIDPrimaryUsagePageKey as CFString) as? Int) ?? -1
-    guard usagePage == 0xFF0A else { continue }
-    let result = MAGIC.withUnsafeBufferPointer { ptr -> IOReturn in
+    let usage     = (IOHIDDeviceGetProperty(device, kIOHIDPrimaryUsageKey     as CFString) as? Int) ?? -1
+    print("attempting SetReport on device usagePage=0x\(String(usagePage, radix: 16)) usage=0x\(String(usage, radix: 16))")
+
+    // Output report, reportID = 0x02 (the first byte of MAGIC)
+    let outputResult = MAGIC.withUnsafeBufferPointer { ptr -> IOReturn in
         IOHIDDeviceSetReport(device, kIOHIDReportTypeOutput, CFIndex(MAGIC[0]), ptr.baseAddress!, MAGIC.count)
     }
-    print("SetReport on vendor collection: \(result == kIOReturnSuccess ? "OK" : "FAILED (\(String(format: "0x%x", result)))")")
+    print("  Output SetReport: \(outputResult == kIOReturnSuccess ? "OK" : "FAILED (\(String(format: "0x%x", outputResult)))")")
+
+    // Feature report fallback, same payload
+    let featureResult = MAGIC.withUnsafeBufferPointer { ptr -> IOReturn in
+        IOHIDDeviceSetReport(device, kIOHIDReportTypeFeature, CFIndex(MAGIC[0]), ptr.baseAddress!, MAGIC.count)
+    }
+    print("  Feature SetReport: \(featureResult == kIOReturnSuccess ? "OK" : "FAILED (\(String(format: "0x%x", featureResult)))")")
 }
 
 print("--- listening for 30 s — press every button, rotate + click the dial ---")
