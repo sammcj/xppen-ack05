@@ -186,3 +186,27 @@ visually).
 - First-run permission sheet.
 - `.app` bundle packaging (currently `swift run ACK05Mapper` for dev).
 
+
+## Plan B-2 complete: preferences window
+
+Three-tab `Settings` scene added to `ACK05Mapper`:
+
+- **Mapping tab** (`MappingTab.swift`): profile picker with New / Duplicate /
+  Delete, button list in physical layout order, binding editor on the right
+  via `BindingEditor.swift`.
+- **Binding editor** (`BindingEditor.swift`): action-type picker that swaps
+  form fields for the 7 action types. Record-keystroke captures via
+  `NSEvent.addLocalMonitorForEvents`. App-bundle picker via `NSOpenPanel`
+  filtered to `.applicationBundle`.
+- **App overrides tab** (`AppOverridesTab.swift`): list + add (`NSOpenPanel`)
+  + remove + profile picker per row.
+- **Advanced tab** (`AdvancedTab.swift`): status readouts, profile-cycle-button
+  picker (with explicit note that K11/dial-click is unreliable over BLE),
+  "Reveal config in Finder", "Reset to defaults".
+
+`SettingsLink` wired into MenuBarView for ⌘, shortcut.
+
+One disambiguation needed: ACK05Core's `Button` enum collides with SwiftUI's
+`Button` view in the Mapper module. Resolved by fully qualifying as
+`ACK05Core.Button` where needed.
+

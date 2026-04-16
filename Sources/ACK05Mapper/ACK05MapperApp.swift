@@ -17,6 +17,10 @@ struct ACK05MapperApp: App {
             }
         }
         .menuBarExtraStyle(.menu)
+
+        Settings {
+            PreferencesView().environmentObject(model)
+        }
     }
 
     private var menuLabel: String {

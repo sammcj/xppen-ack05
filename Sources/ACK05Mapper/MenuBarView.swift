@@ -50,6 +50,10 @@ struct MenuBarView: View {
 
     @ViewBuilder
     private var utilitySection: some View {
+        SettingsLink {
+            Text("Preferences…")
+        }
+        .keyboardShortcut(",")
         Button("Reveal config in Finder") {
             let url = ConfigStore.defaultPath
             NSWorkspace.shared.activateFileViewerSelecting([url])

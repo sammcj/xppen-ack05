@@ -51,6 +51,11 @@ final class AppState: ObservableObject {
     func setActiveProfile(_ id: String) {
         guard var cfg = config else { return }
         cfg.activeProfileId = id
+        save(cfg)
+    }
+
+    /// Writes `cfg` to disk; daemon's file watcher reloads automatically.
+    func save(_ cfg: Config) {
         do {
             try store.save(cfg)
             config = cfg
