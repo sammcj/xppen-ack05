@@ -17,6 +17,8 @@ do {
 let resolver = ProfileResolver(config: config)
 let statusWriter = StatusWriter()
 
+var lastPressed: (Button, Date)? = nil
+
 func currentStatus(connected: Bool, lastError: String? = nil) -> StatusPayload {
     let active = resolver.currentProfile()
     return StatusPayload(
@@ -28,7 +30,9 @@ func currentStatus(connected: Bool, lastError: String? = nil) -> StatusPayload {
         manualOverrideActive: resolver.isManualOverrideActive,
         frontmostBundleID: nil,
         profiles: config.profiles.map { .init(id: $0.id, name: $0.name) },
-        lastError: lastError
+        lastError: lastError,
+        lastPressedButton: lastPressed?.0,
+        lastPressedAt: lastPressed?.1
     )
 }
 
@@ -70,6 +74,10 @@ let device = KeyboardInputDevice(suppressor: suppressor)
 device.onEvent = { event in
     log.debug("event \(String(describing: event.button), privacy: .public) \(String(describing: event.kind), privacy: .public)")
     dispatcher.handle(event: event)
+    if event.kind == .pressed || event.kind == .pulse {
+        lastPressed = (event.button, Date())
+        statusWriter.update(with: currentStatus(connected: connectedState))
+    }
 }
 device.onConnectionChange = { connected in
     connectedState = connected

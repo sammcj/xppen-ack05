@@ -12,6 +12,11 @@ public struct StatusPayload: Codable, Equatable, Sendable {
     public let frontmostBundleID: String?
     public let profiles: [ProfileSummary]
     public let lastError: String?
+    /// Most recently pressed (or pulsed) button. UI uses this to animate a
+    /// visual "live press" indicator. Stays set between presses; UI decides
+    /// freshness via `lastPressedAt`.
+    public let lastPressedButton: Button?
+    public let lastPressedAt: Date?
 
     public struct ProfileSummary: Codable, Equatable, Sendable {
         public let id: String
@@ -30,7 +35,9 @@ public struct StatusPayload: Codable, Equatable, Sendable {
                 manualOverrideActive: Bool,
                 frontmostBundleID: String?,
                 profiles: [ProfileSummary],
-                lastError: String?) {
+                lastError: String?,
+                lastPressedButton: Button? = nil,
+                lastPressedAt: Date? = nil) {
         self.generatedAt = generatedAt
         self.daemonPID = daemonPID
         self.connected = connected
@@ -40,6 +47,8 @@ public struct StatusPayload: Codable, Equatable, Sendable {
         self.frontmostBundleID = frontmostBundleID
         self.profiles = profiles
         self.lastError = lastError
+        self.lastPressedButton = lastPressedButton
+        self.lastPressedAt = lastPressedAt
     }
 }
 

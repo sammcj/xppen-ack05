@@ -19,11 +19,20 @@ struct MappingTab: View {
         if state.config == nil {
             ProgressView("Loading config…")
         } else {
-            HSplitView {
-                leftPanel
-                    .frame(minWidth: 240)
-                rightPanel
-                    .frame(minWidth: 360)
+            VStack(alignment: .leading, spacing: 8) {
+                RemoteLayoutView(selected: $selectedButton)
+                    .frame(maxWidth: .infinity)
+                    .padding(8)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .underPageBackgroundColor)))
+
+                Divider()
+
+                HSplitView {
+                    leftPanel
+                        .frame(minWidth: 240)
+                    rightPanel
+                        .frame(minWidth: 360)
+                }
             }
             .padding()
             .onAppear { ensureSelection() }

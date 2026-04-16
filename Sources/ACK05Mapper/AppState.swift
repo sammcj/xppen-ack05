@@ -10,10 +10,15 @@ final class AppState: ObservableObject {
     @Published var status: StatusPayload?
     @Published var config: Config?
     @Published var daemonLive: Bool = false
+    /// Most recently pressed button if it happened within `recentWindow`.
+    /// Drives the "live press" highlight in the visual remote.
+    @Published var recentlyPressed: ACK05Core.Button?
 
+    private let recentWindow: TimeInterval = 0.5
     private let reader = StatusReader()
     private let store = ConfigStore(path: ConfigStore.defaultPath)
     private var livenessTimer: Timer?
+    private var pressClearTimer: Timer?
 
     init() {
         // Initial load.
@@ -28,6 +33,7 @@ final class AppState: ObservableObject {
             Task { @MainActor in
                 self.status = payload
                 self.daemonLive = Self.isFresh(payload)
+                self.refreshRecentlyPressed()
             }
         }
         // Reload config from disk whenever the daemon rewrites it.
@@ -68,5 +74,21 @@ final class AppState: ObservableObject {
     /// the daemon as not running.
     private static func isFresh(_ s: StatusPayload) -> Bool {
         Date().timeIntervalSince(s.generatedAt) < 4.0
+    }
+
+    private func refreshRecentlyPressed() {
+        guard let pressedAt = status?.lastPressedAt,
+              let pressed = status?.lastPressedButton,
+              Date().timeIntervalSince(pressedAt) < recentWindow else {
+            recentlyPressed = nil
+            return
+        }
+        recentlyPressed = pressed
+        // Schedule auto-clear so the highlight fades if no new press arrives.
+        pressClearTimer?.invalidate()
+        let remaining = recentWindow - Date().timeIntervalSince(pressedAt)
+        pressClearTimer = Timer.scheduledTimer(withTimeInterval: max(remaining, 0.05), repeats: false) { [weak self] _ in
+            Task { @MainActor in self?.recentlyPressed = nil }
+        }
     }
 }
