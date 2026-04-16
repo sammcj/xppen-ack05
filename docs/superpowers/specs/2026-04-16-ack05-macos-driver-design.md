@@ -429,3 +429,54 @@ Input-layer architecture shifts from "read vendor bitmask reports" to "identify 
 
 ### Known risk on macOS 26+
 External (BLE) keyboards may bypass `CGEventTap` on newer macOS. If detected, fallback-of-fallback is a DriverKit HID driver — out of scope here, would require user to rethink the "no kext/DriverKit" constraint.
+
+## 13. Physical layout + default keymap (resolved 2026-04-17)
+
+### Physical layout (XP-Pen's official labels)
+Dial on the left, 10 shortcut keys on the right.
+
+```
+            +--- right side ---+
+  ,-----.   [ K1 ][ K2 ][ K3 ]|‾‾|
+ (  DIAL ) -[ K4 ][ K5 ][ K6 ]|K7|   K7 spans two rows
+  `--K11-'  [ K8 ][   K9   ][K10]   K9 is wide
+            (K11 = roller push-switch at dial center)
+```
+
+Pairing trigger: long-press **K11** for 6 s.
+
+### Internal naming (kept from original spec)
+We keep `b1`..`b10` in code/config, mapped 1:1 to physical `K1`..`K10`. `dialClick` in code corresponds to XP-Pen's `K11`.
+
+### Default BLE-keyboard scancode map (HID usage codes)
+All default key events arrive as Report ID `0x06`, 8 bytes: `[0x06, modifiers, sc1, sc2, sc3, sc4, sc5, sc6]`. Modifier bits follow USB HID (`0x01` L-Ctrl, `0x02` L-Shift, `0x04` L-Alt, `0x08` L-GUI, upper 4 bits = right-hand variants).
+
+| Button | Default meaning | Modifier | Scancode |
+|---|---|---|---|
+| K1 (b1)  | Ctrl+O            | 0x01 | 0x12 |
+| K2 (b2)  | Ctrl+N            | 0x01 | 0x11 |
+| K3 (b3)  | F5                | 0x00 | 0x3E |
+| K4 (b4)  | Shift only        | 0x02 | 0x00 |
+| K5 (b5)  | Ctrl only         | 0x01 | 0x00 |
+| K6 (b6)  | Alt only          | 0x04 | 0x00 |
+| K7 (b7)  | Ctrl+S            | 0x01 | 0x16 |
+| K8 (b8)  | Ctrl+Z            | 0x01 | 0x1D |
+| K9 (b9)  | Space             | 0x00 | 0x2C |
+| K10 (b10)| Ctrl+Shift+Z      | 0x03 | 0x1D |
+| Dial CW  | Ctrl+Keypad+      | 0x01 | 0x57 |
+| Dial CCW | Ctrl+Keypad-      | 0x01 | 0x56 |
+| K11 (dialClick) | unknown — test | ? | ? |
+
+### Parsing rules
+- **Edge tracking:** treat the (modifier, scancode) tuple as the "current identity." A press arrives when any new identity appears; a release arrives when the identity goes back to `(0, 0)`. Multi-press rollover means two scancodes can coexist; handle each independently.
+- **Modifier-only buttons (K4/K5/K6):** emit as `(modifier, 0x00)`. These collide with the user physically holding Shift/Ctrl/Alt on their primary keyboard — but `IOHIDManager` matches by VID/PID, so from the *input reader's* perspective we only ever see the ACK05. Suppression is the place where this matters (below).
+- **K10 vs K8:** both use scancode `0x1D` (Z); distinguished by modifier byte (0x01 vs 0x03).
+
+### Suppression strategy (CGEventTap)
+`IOHIDManager` gives us clean per-device reads. But macOS *also* delivers those same events to the focused app as keyboard input. To prevent the underlying Ctrl+S from firing while we map `K7` to `F17`, the daemon runs a `CGEventTap` at `.cgHIDEventTap` (`.tapOptionDefault`):
+
+1. When an ACK05 scancode report arrives via `IOHIDManager`, record the (modifier-flags, keycode) pair with a 50 ms TTL in a small set.
+2. The event tap callback checks whether an incoming keystroke matches any entry in the set. If yes → return `nil` (swallow) and remove the entry. If no → return the event unchanged.
+3. Entries expire after 50 ms regardless, preventing stuck-swallow state from ghost IOHID reports.
+
+Trade-off: if the user presses the same key combination on their real keyboard within 50 ms of an ACK05 press, it would also be swallowed. For a shortcut remote paired via BLE the physical cadence makes this very unlikely; we document it as a known edge case.
