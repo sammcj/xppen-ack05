@@ -1,32 +1,34 @@
 import Foundation
 import IOKit
 import IOKit.hid
+import CoreGraphics
 import os
 
-/// Opens the ACK05's vendor HID collection, activates bitmask mode,
-/// and streams parsed `ButtonEvent`s to a caller-supplied handler.
-///
-/// Callers own the handler's thread safety. Events are delivered on the
-/// main run loop where `IOHIDManager` is scheduled.
-public final class HIDDevice {
+/// Replaces `HIDDevice` for the Approach 2a input path: matches the ACK05 on its
+/// keyboard collection (`usagePage=0x01`, `usage=0x06`), parses incoming 8-byte HID
+/// keyboard reports into `ButtonEvent`s, and coordinates with a `KeystrokeSuppressor`
+/// so the underlying Ctrl+S / Ctrl+Z etc. don't also reach the focused app.
+public final class KeyboardInputDevice {
     public static let vendorID: Int32 = 0x28BD
     public static let productID: Int32 = 0x0202
-    public static let vendorUsagePage: Int32 = 0xFF0A
-    public static let vendorUsage: Int32 = 0x01
+    public static let keyboardUsagePage: Int32 = 0x01
+    public static let keyboardUsage: Int32 = 0x06
 
     public typealias EventHandler = (ButtonEvent) -> Void
     public typealias ConnectionHandler = (Bool) -> Void
 
     private let manager: IOHIDManager
-    private var parser = ReportParser()
+    private let suppressor: KeystrokeSuppressor
+    private var parser = KeyboardReportParser()
     private var reportBuffer = [UInt8](repeating: 0, count: 64)
     private var openedDevices: Set<IOHIDDevice> = []
-    private let log = Logger(subsystem: "dev.sodae.ack05", category: "HIDDevice")
+    private let log = Logger(subsystem: "dev.sodae.ack05", category: "KeyboardInput")
 
     public var onEvent: EventHandler?
     public var onConnectionChange: ConnectionHandler?
 
-    public init() {
+    public init(suppressor: KeystrokeSuppressor) {
+        self.suppressor = suppressor
         self.manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
     }
 
@@ -38,8 +40,8 @@ public final class HIDDevice {
         let match: [String: Any] = [
             kIOHIDVendorIDKey as String: Self.vendorID,
             kIOHIDProductIDKey as String: Self.productID,
-            kIOHIDDeviceUsagePageKey as String: Self.vendorUsagePage,
-            kIOHIDDeviceUsageKey as String: Self.vendorUsage,
+            kIOHIDDeviceUsagePageKey as String: Self.keyboardUsagePage,
+            kIOHIDDeviceUsageKey as String: Self.keyboardUsage,
         ]
         IOHIDManagerSetDeviceMatching(manager, match as CFDictionary)
         IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
@@ -47,13 +49,11 @@ public final class HIDDevice {
         let ctx = Unmanaged.passUnretained(self).toOpaque()
         IOHIDManagerRegisterDeviceMatchingCallback(manager, { ctx, _, _, device in
             guard let ctx else { return }
-            let me = Unmanaged<HIDDevice>.fromOpaque(ctx).takeUnretainedValue()
-            me.attach(device: device)
+            Unmanaged<KeyboardInputDevice>.fromOpaque(ctx).takeUnretainedValue().attach(device: device)
         }, ctx)
         IOHIDManagerRegisterDeviceRemovalCallback(manager, { ctx, _, _, device in
             guard let ctx else { return }
-            let me = Unmanaged<HIDDevice>.fromOpaque(ctx).takeUnretainedValue()
-            me.detach(device: device)
+            Unmanaged<KeyboardInputDevice>.fromOpaque(ctx).takeUnretainedValue().detach(device: device)
         }, ctx)
 
         let openResult = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
@@ -70,17 +70,10 @@ public final class HIDDevice {
             let ctx = Unmanaged.passUnretained(self).toOpaque()
             IOHIDDeviceRegisterInputReportCallback(device, buf.baseAddress!, buf.count, { ctx, _, _, _, reportID, report, length in
                 guard let ctx else { return }
-                let me = Unmanaged<HIDDevice>.fromOpaque(ctx).takeUnretainedValue()
+                let me = Unmanaged<KeyboardInputDevice>.fromOpaque(ctx).takeUnretainedValue()
                 let bytes = Array(UnsafeBufferPointer(start: report, count: length))
                 me.handleReport(id: UInt8(reportID), bytes: bytes)
             }, ctx)
-        }
-
-        do {
-            try BitmaskMode.activate(on: device)
-            log.info("bitmask mode activated")
-        } catch {
-            log.error("bitmask activation failed: \(String(describing: error), privacy: .public)")
         }
 
         onConnectionChange?(true)
@@ -94,7 +87,30 @@ public final class HIDDevice {
     }
 
     private func handleReport(id: UInt8, bytes: [UInt8]) {
+        // Feed the suppressor first — CGEventTap will fire microseconds later.
+        markSuppressions(bytes: bytes)
+
         let events = parser.parse(reportID: id, bytes: bytes)
         for event in events { onEvent?(event) }
+    }
+
+    /// Tells the suppressor which (flags, keyCode) pairs to eat next. Called on every
+    /// non-empty report; harmless when the report is an all-zero release (we mark nothing).
+    private func markSuppressions(bytes: [UInt8]) {
+        guard bytes.count >= KeyboardReportParser.frameLength,
+              bytes[0] == KeyboardReportParser.reportID else { return }
+        let flags = HIDToCG.flags(forHIDModifier: bytes[1])
+        var markedAny = false
+        for i in 2..<KeyboardReportParser.frameLength {
+            let sc = bytes[i]
+            if sc == 0 { continue }
+            if let keyCode = HIDToCG.keyCode(forHIDUsage: sc) {
+                suppressor.markPending(flags: flags, keyCode: keyCode)
+                markedAny = true
+            }
+        }
+        // If report is modifier-only (mod != 0, all sc == 0), we could suppress the
+        // corresponding flagsChanged event — deferred, documented as MVP limitation.
+        _ = markedAny
     }
 }

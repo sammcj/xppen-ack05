@@ -22,7 +22,15 @@ let dispatcher = ActionDispatcher(config: config) { action in
     }
 }
 
-let device = HIDDevice()
+let suppressor = KeystrokeSuppressor()
+do {
+    try suppressor.start()
+} catch {
+    log.error("suppressor start failed: \(error.localizedDescription, privacy: .public) (grant Accessibility)")
+    exit(1)
+}
+
+let device = KeyboardInputDevice(suppressor: suppressor)
 device.onEvent = { event in
     log.debug("event \(String(describing: event.button), privacy: .public) \(String(describing: event.kind), privacy: .public)")
     dispatcher.handle(event: event)
@@ -36,7 +44,7 @@ do {
     try device.start()
     log.info("ack05d running — press Ctrl+C to exit")
 } catch {
-    log.error("HID start failed: \(error.localizedDescription, privacy: .public)")
+    log.error("device start failed: \(error.localizedDescription, privacy: .public)")
     exit(1)
 }
 
