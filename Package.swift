@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .executable(name: "ack05d", targets: ["ack05d"]),
+        .executable(name: "ACK05Mapper", targets: ["ACK05Mapper"]),
         .library(name: "ACK05Core", targets: ["ACK05Core"]),
     ],
     targets: [
@@ -17,6 +18,11 @@ let package = Package(
             name: "ack05d",
             dependencies: ["ACK05Core"],
             path: "Sources/ack05d"
+        ),
+        .executableTarget(
+            name: "ACK05Mapper",
+            dependencies: ["ACK05Core"],
+            path: "Sources/ACK05Mapper"
         ),
         .testTarget(
             name: "ACK05CoreTests",

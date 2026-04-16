@@ -124,3 +124,65 @@ Added:
 3. Console.app should log "dispatcher reloaded from hot config change".
 4. Open TextEdit, press K1 — "hello from TextEdit" should type.
 5. Switch to Safari, press K1 — the default F14 action fires (no-op in Safari).
+
+## Plan B-2 IPC decision: file-based instead of XPC
+
+Originally Plan B specified `NSXPCConnection` over a Mach service
+(`dev.sodae.ack05.xpc`) for daemon ↔ UI communication. Reconsidered during
+execution:
+
+- Mach-service XPC requires either a LaunchAgent registration (tight coupling
+  to M6/B3.1) or an anonymous listener handshake that doesn't survive app
+  restarts gracefully.
+- For a personal, single-user tool, file-based IPC is an order of magnitude
+  simpler:
+  - Daemon writes `~/Library/Application Support/ack05/status.json`
+    periodically (and on state change).
+  - UI reads `status.json` via the same `DispatchSource` file-watcher pattern
+    already used for `config.json`.
+  - UI writes config mutations to `config.json`; the daemon's existing
+    `startWatching` hot-reloads them.
+- Latency cost: one file-system round-trip (~ms). Imperceptible in a UI
+  driven by human clicks.
+- Failure mode: if the daemon crashes, `status.json` becomes stale. The UI
+  can detect this with an mtime check and show a "daemon not running" state.
+
+Plan B updated. Remaining Plan B-2 tasks become:
+- `StatusPayload` + `StatusWriter` (daemon)
+- `StatusReader` (UI)
+- `ACK05Mapper.app` SwiftPM target + menu-bar shell
+- Preferences window with Mapping / App Overrides / Advanced tabs
+- First-run permission flow
+
+
+## Plan B-2 progress: IPC layer + ACK05Mapper menu-bar app
+
+### Daemon side
+- `StatusPayload` (Codable snapshot of daemon state + profiles list)
+- `StatusWriter`: writes status.json atomically; 1 s heartbeat so UI can
+  detect a dead daemon by mtime.
+- `ack05d/main.swift` updated: status written on startup, on every
+  connection change, on every app change, on every config reload.
+
+### UI side
+- `StatusReader`: file-watcher on status.json; auto-reopens on atomic
+  replace; also usable as one-shot `loadOnce()`.
+- `ACK05Mapper` executable target (SwiftUI `MenuBarExtra`):
+  - `ACK05MapperApp` sets `.accessory` activation policy so no Dock icon.
+  - `AppState` ObservableObject watches status.json + config.json,
+    exposes `connected`/`daemonLive`/`config`/`status`.
+  - `MenuBarView`: connection status, frontmost-app caption, clickable
+    profile list (sets `config.activeProfileId` and saves — daemon
+    hot-reloads), "Reveal config in Finder", "Quit".
+
+Build produces three executables: `ack05d`, `ACK05Mapper`, and the test
+binary. 54 tests still passing. No UI tests (SwiftUI views verified
+visually).
+
+### Not yet in Plan B-2
+- Preferences window (Mapping/App-Overrides/Advanced tabs).
+- Record-a-keystroke UI.
+- App picker for new overrides.
+- First-run permission sheet.
+- `.app` bundle packaging (currently `swift run ACK05Mapper` for dev).
+

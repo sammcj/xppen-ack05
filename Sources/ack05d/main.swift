@@ -15,10 +15,32 @@ do {
 }
 
 let resolver = ProfileResolver(config: config)
+let statusWriter = StatusWriter()
+
+func currentStatus(connected: Bool, lastError: String? = nil) -> StatusPayload {
+    let active = resolver.currentProfile()
+    return StatusPayload(
+        generatedAt: Date(),
+        daemonPID: ProcessInfo.processInfo.processIdentifier,
+        connected: connected,
+        activeProfileID: active?.id ?? "",
+        activeProfileName: active?.name ?? "",
+        manualOverrideActive: resolver.isManualOverrideActive,
+        frontmostBundleID: nil,
+        profiles: config.profiles.map { .init(id: $0.id, name: $0.name) },
+        lastError: lastError
+    )
+}
+
+var connectedState = false
+statusWriter.update(with: currentStatus(connected: false))
+statusWriter.startHeartbeat()
+
 let appWatcher = AppWatcher()
 appWatcher.onChange = { bundleID in
     resolver.setFrontmostBundle(bundleID)
     log.debug("frontmost app: \(bundleID ?? "nil", privacy: .public)")
+    statusWriter.update(with: currentStatus(connected: connectedState))
 }
 appWatcher.start()
 
@@ -33,6 +55,7 @@ let dispatcher = ActionDispatcher(resolver: resolver) { action in
 configStore.startWatching { newConfig in
     dispatcher.reload(config: newConfig)
     log.info("dispatcher reloaded from hot config change")
+    statusWriter.update(with: currentStatus(connected: connectedState))
 }
 
 let suppressor = KeystrokeSuppressor()
@@ -49,8 +72,10 @@ device.onEvent = { event in
     dispatcher.handle(event: event)
 }
 device.onConnectionChange = { connected in
+    connectedState = connected
     let state = connected ? "connected" : "disconnected"
     log.info("device \(state, privacy: .public)")
+    statusWriter.update(with: currentStatus(connected: connected))
 }
 
 do {
