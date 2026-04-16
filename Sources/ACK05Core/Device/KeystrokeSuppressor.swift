@@ -21,6 +21,14 @@ public final class KeystrokeSuppressor {
         let expiresAt: Date
     }
 
+    /// Modifier-only entries match on keyCode alone because `flagsChanged` events
+    /// don't carry a consistent `.flags` value — the event's flags reflect the
+    /// post-change state (e.g. 0 on release).
+    private struct ModifierEntry {
+        let keyCode: CGKeyCode
+        let expiresAt: Date
+    }
+
     /// Only these flag bits are considered when matching — the tap events carry
     /// extras like `kCGEventFlagMaskNonCoalesced` that HID reports don't express.
     private static let meaningfulMask: CGEventFlags = [
@@ -29,6 +37,7 @@ public final class KeystrokeSuppressor {
 
     private let lock = NSLock()
     private var entries: [Entry] = []
+    private var modifierEntries: [ModifierEntry] = []
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private let log = Logger(subsystem: "dev.sodae.ack05", category: "Suppressor")
@@ -75,6 +84,15 @@ public final class KeystrokeSuppressor {
                              expiresAt: Date().addingTimeInterval(ttl)))
     }
 
+    /// Queue a modifier-only suppression: the next `flagsChanged` event with a
+    /// matching keyCode (e.g. 0x3B for Ctrl) will be swallowed. Flags are ignored
+    /// because `flagsChanged` events carry the post-transition state.
+    public func markPendingModifier(keyCode: CGKeyCode, ttl: TimeInterval = defaultTTL) {
+        lock.lock(); defer { lock.unlock() }
+        modifierEntries.append(ModifierEntry(keyCode: keyCode,
+                                             expiresAt: Date().addingTimeInterval(ttl)))
+    }
+
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         // Re-enable tap if macOS disabled it (can happen under heavy load or timeout)
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
@@ -97,11 +115,20 @@ public final class KeystrokeSuppressor {
         lock.lock()
         let now = Date()
         entries.removeAll { $0.expiresAt < now }
-        let matchIndex = entries.firstIndex { $0.flags == flags && $0.keyCode == keyCode }
-        if let matchIndex {
-            entries.remove(at: matchIndex)
-            lock.unlock()
-            return nil   // swallow
+        modifierEntries.removeAll { $0.expiresAt < now }
+
+        if type == .flagsChanged {
+            if let i = modifierEntries.firstIndex(where: { $0.keyCode == keyCode }) {
+                modifierEntries.remove(at: i)
+                lock.unlock()
+                return nil   // swallow modifier press/release
+            }
+        } else {
+            if let i = entries.firstIndex(where: { $0.flags == flags && $0.keyCode == keyCode }) {
+                entries.remove(at: i)
+                lock.unlock()
+                return nil   // swallow keyDown/keyUp
+            }
         }
         lock.unlock()
         return Unmanaged.passUnretained(event)
@@ -171,4 +198,13 @@ public enum HIDToCG {
         if byte & 0x88 != 0 { flags.insert(.maskCommand) }     // L-GUI | R-GUI
         return flags
     }
+
+    /// HID modifier bit → left-hand modifier macOS virtual keycode. Used to predict
+    /// which `flagsChanged` event will fire when a modifier-only HID report arrives.
+    public static let modifierToVirtualKey: [(hidBit: UInt8, vkey: CGKeyCode)] = [
+        (0x11, 0x3B),  // Ctrl (L or R)
+        (0x22, 0x38),  // Shift
+        (0x44, 0x3A),  // Option/Alt
+        (0x88, 0x37),  // Cmd
+    ]
 }

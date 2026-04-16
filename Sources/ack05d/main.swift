@@ -22,6 +22,11 @@ let dispatcher = ActionDispatcher(config: config) { action in
     }
 }
 
+configStore.startWatching { newConfig in
+    dispatcher.reload(config: newConfig)
+    log.info("dispatcher reloaded from hot config change")
+}
+
 let suppressor = KeystrokeSuppressor()
 do {
     try suppressor.start()

@@ -22,6 +22,7 @@ public final class KeyboardInputDevice {
     private var parser = KeyboardReportParser()
     private var reportBuffer = [UInt8](repeating: 0, count: 64)
     private var openedDevices: Set<IOHIDDevice> = []
+    private var previousModifierByte: UInt8 = 0
     private let log = Logger(subsystem: "dev.sodae.ack05", category: "KeyboardInput")
 
     public var onEvent: EventHandler?
@@ -94,23 +95,38 @@ public final class KeyboardInputDevice {
         for event in events { onEvent?(event) }
     }
 
-    /// Tells the suppressor which (flags, keyCode) pairs to eat next. Called on every
-    /// non-empty report; harmless when the report is an all-zero release (we mark nothing).
+    /// Tells the suppressor which (flags, keyCode) pairs to eat next.
+    /// - For scancode entries: a `keyDown`/`keyUp` event with matching (flags, keyCode)
+    ///   is swallowed (Ctrl+O for K1, etc.).
+    /// - For modifier-only reports (K4/K5/K6): we diff the modifier byte against the
+    ///   previous report and mark the virtual keycode of each modifier that toggled,
+    ///   so the corresponding `flagsChanged` event gets swallowed.
     private func markSuppressions(bytes: [UInt8]) {
         guard bytes.count >= KeyboardReportParser.frameLength,
               bytes[0] == KeyboardReportParser.reportID else { return }
-        let flags = HIDToCG.flags(forHIDModifier: bytes[1])
-        var markedAny = false
+        let currentMod = bytes[1]
+        let flags = HIDToCG.flags(forHIDModifier: currentMod)
+
+        var scancodePresent = false
         for i in 2..<KeyboardReportParser.frameLength {
             let sc = bytes[i]
             if sc == 0 { continue }
+            scancodePresent = true
             if let keyCode = HIDToCG.keyCode(forHIDUsage: sc) {
                 suppressor.markPending(flags: flags, keyCode: keyCode)
-                markedAny = true
             }
         }
-        // If report is modifier-only (mod != 0, all sc == 0), we could suppress the
-        // corresponding flagsChanged event — deferred, documented as MVP limitation.
-        _ = markedAny
+
+        // Diff modifier byte. Any HID modifier bit that toggled since the last
+        // report implies a flagsChanged event will fire — mark its virtual keycode.
+        if !scancodePresent {
+            let toggled = currentMod ^ previousModifierByte
+            for (hidBit, vkey) in HIDToCG.modifierToVirtualKey {
+                if toggled & hidBit != 0 {
+                    suppressor.markPendingModifier(keyCode: vkey)
+                }
+            }
+        }
+        previousModifierByte = currentMod
     }
 }
