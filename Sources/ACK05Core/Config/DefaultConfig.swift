@@ -2,6 +2,9 @@ import Foundation
 
 public enum DefaultConfig {
     public static func make() -> Config {
+        // macOS defines virtual keycodes only up to F20, so B8..B10 use modifier-
+        // qualified F-keys (all OS-unbound) rather than F21..F23 which collide
+        // with keypad digits on injection.
         let bindings: [Button: Action?] = [
             .b1:  .keystroke(keys: ["f14"]),
             .b2:  .keystroke(keys: ["f15"]),
@@ -10,9 +13,9 @@ public enum DefaultConfig {
             .b5:  .keystroke(keys: ["f18"]),
             .b6:  .keystroke(keys: ["f19"]),
             .b7:  .keystroke(keys: ["f20"]),
-            .b8:  .keystroke(keys: ["f21"]),
-            .b9:  .keystroke(keys: ["f22"]),
-            .b10: .keystroke(keys: ["f23"]),
+            .b8:  .keystroke(keys: ["shift", "f13"]),
+            .b9:  .keystroke(keys: ["shift", "f14"]),
+            .b10: .keystroke(keys: ["shift", "f15"]),
             .dialCW:  .scroll(direction: .up,   amount: 3),
             .dialCCW: .scroll(direction: .down, amount: 3),
         ]

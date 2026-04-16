@@ -37,7 +37,10 @@ public enum KeyCodeMap {
         "f13": 0x69, "f14": 0x6B, "f15": 0x71,
         "f16": 0x6A, "f17": 0x40, "f18": 0x4F, "f19": 0x50,
         "f20": 0x5A,
-        "f21": 0x5B, "f22": 0x5C, "f23": 0x5D, "f24": 0x5E,   // F21-F24 have no standard kVK_ constants; verify per layout
+        // F21-F24 intentionally omitted: HIToolbox/Events.h defines no virtual
+        // keycodes above F20. Previous guesses (0x5B..0x5E) collided with keypad
+        // digits 8, 9 and the Czech-layout "<" key. Use modifier+F-key combos
+        // instead (e.g. shift+f13).
         "minus": 0x1B, "-": 0x1B,
         "equal": 0x18, "=": 0x18,
         "[": 0x21, "]": 0x1E,

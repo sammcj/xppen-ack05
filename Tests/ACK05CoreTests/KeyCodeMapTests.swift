@@ -18,8 +18,11 @@ final class KeyCodeMapTests: XCTestCase {
     func test_functionKey_f14() {
         XCTAssertEqual(KeyCodeMap.keyCode(for: "f14"), 0x6B)
     }
-    func test_functionKey_f23() {
-        XCTAssertEqual(KeyCodeMap.keyCode(for: "f23"), 0x5D)
+    func test_functionKey_f20() {
+        XCTAssertEqual(KeyCodeMap.keyCode(for: "f20"), 0x5A)
+    }
+    func test_functionKey_f21_unsupported() {
+        XCTAssertNil(KeyCodeMap.keyCode(for: "f21"))
     }
     func test_unknown_nil() {
         XCTAssertNil(KeyCodeMap.keyCode(for: "blorp"))
