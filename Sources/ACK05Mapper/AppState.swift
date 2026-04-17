@@ -18,7 +18,6 @@ final class AppState: ObservableObject {
     private let reader = StatusReader()
     private let store = ConfigStore(path: ConfigStore.defaultPath)
     private var livenessTimer: Timer?
-    private var pressClearTimer: Timer?
 
     init() {
         // Initial load.
@@ -77,25 +76,40 @@ final class AppState: ObservableObject {
         Date().timeIntervalSince(s.generatedAt) < 4.0
     }
 
+    private var lastObservedPressAt: Date?
+    private var pendingClear: DispatchWorkItem?
+
     private func refreshRecentlyPressed() {
         guard let pressedAt = status?.lastPressedAt,
               let pressed = status?.lastPressedButton else {
-            NSLog("ACK05Mapper: refreshRecentlyPressed — no lastPressed fields in payload")
             recentlyPressed = nil
             return
         }
         let age = Date().timeIntervalSince(pressedAt)
-        NSLog("ACK05Mapper: refreshRecentlyPressed — pressed=\(pressed.rawValue) age=\(age)")
         guard age < recentWindow else {
             recentlyPressed = nil
             return
         }
-        recentlyPressed = pressed
-        // Schedule auto-clear so the highlight fades if no new press arrives.
-        pressClearTimer?.invalidate()
-        let remaining = recentWindow - age
-        pressClearTimer = Timer.scheduledTimer(withTimeInterval: max(remaining, 0.05), repeats: false) { [weak self] _ in
-            Task { @MainActor in self?.recentlyPressed = nil }
+        // Only trigger a fresh glow if this is a new press we haven't seen yet.
+        // Otherwise heartbeats would re-assert the same value every second and
+        // SwiftUI would see no change, dropping the animation.
+        guard pressedAt != lastObservedPressAt else { return }
+        lastObservedPressAt = pressedAt
+
+        // Force a nil → value transition so SwiftUI re-renders even if the
+        // same button was pressed twice in a row.
+        pendingClear?.cancel()
+        recentlyPressed = nil
+        let btn = pressed
+        DispatchQueue.main.async { [weak self] in
+            self?.recentlyPressed = btn
         }
+
+        let clear = DispatchWorkItem { [weak self] in
+            self?.recentlyPressed = nil
+        }
+        pendingClear = clear
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(recentWindow - age, 0.1),
+                                       execute: clear)
     }
 }
