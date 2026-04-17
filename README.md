@@ -342,4 +342,4 @@ want a clean slate.
 
 ## License
 
-[The Unlicense](https://unlicense.org) — released into the public domain. Use it however you like, no attribution required. See `LICENSE`.
+[PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0) — do whatever you want with it for personal, hobby, research, or nonprofit use. Selling it or shipping it in a commercial product is not permitted. See `LICENSE`.
