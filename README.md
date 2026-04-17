@@ -342,4 +342,4 @@ want a clean slate.
 
 ## License
 
-MIT — see `LICENSE`.
+[The Unlicense](https://unlicense.org) — released into the public domain. Use it however you like, no attribution required. See `LICENSE`.
