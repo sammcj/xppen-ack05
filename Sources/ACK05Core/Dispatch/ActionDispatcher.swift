@@ -33,13 +33,14 @@ public final class ActionDispatcher {
 
     public static func executor(for action: Action) -> ActionExecutor {
         switch action {
-        case .keystroke(let keys):         return KeystrokeAction(keys: keys)
-        case .shell(let command):          return ShellAction(command: command)
-        case .appLaunch(let bundleId):     return AppLaunchAction(bundleId: bundleId)
-        case .applescript(let source):     return AppleScriptAction(source: source)
-        case .text(let string):            return TextAction(string: string)
-        case .system(let kind):            return SystemActionExecutor(kind: kind)
-        case .scroll(let dir, let amount): return ScrollAction(direction: dir, amount: amount)
+        case .keystroke(let keys):          return KeystrokeAction(keys: keys)
+        case .shell(let command):           return ShellAction(command: command)
+        case .appLaunch(let bundleId):      return AppLaunchAction(bundleId: bundleId)
+        case .applescript(let source):      return AppleScriptAction(source: source)
+        case .text(let string):             return TextAction(string: string)
+        case .system(let kind):             return SystemActionExecutor(kind: kind)
+        case .scroll(let dir, let amount):  return ScrollAction(direction: dir, amount: amount)
+        case .smoothScroll(let dir, let p): return SmoothScrollAction(direction: dir, pixels: p)
         }
     }
 }

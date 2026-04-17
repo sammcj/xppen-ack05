@@ -17,9 +17,13 @@ public enum Action: Codable, Sendable, Equatable {
     case text(string: String)
     case system(SystemActionKind)
     case scroll(direction: ScrollDirection, amount: Int)
+    /// Smooth trackpad-style scroll: fires a curve of pixel-unit continuous
+    /// scroll events across ~200 ms per dial tick, giving an inertial feel.
+    /// `pixels` is the total distance covered per tick.
+    case smoothScroll(direction: ScrollDirection, pixels: Int)
 
     private enum CodingKeys: String, CodingKey {
-        case type, keys, command, bundleId, source, string, action, direction, amount
+        case type, keys, command, bundleId, source, string, action, direction, amount, pixels
     }
 
     public init(from decoder: Decoder) throws {
@@ -34,6 +38,9 @@ public enum Action: Codable, Sendable, Equatable {
         case "system":      self = .system(try c.decode(SystemActionKind.self, forKey: .action))
         case "scroll":      self = .scroll(direction: try c.decode(ScrollDirection.self, forKey: .direction),
                                             amount: try c.decode(Int.self, forKey: .amount))
+        case "smoothScroll":
+            self = .smoothScroll(direction: try c.decode(ScrollDirection.self, forKey: .direction),
+                                 pixels: try c.decode(Int.self, forKey: .pixels))
         default:
             throw DecodingError.dataCorruptedError(forKey: .type, in: c,
                 debugDescription: "unknown action type: \(type)")
@@ -65,6 +72,10 @@ public enum Action: Codable, Sendable, Equatable {
             try c.encode("scroll", forKey: .type)
             try c.encode(dir, forKey: .direction)
             try c.encode(amount, forKey: .amount)
+        case .smoothScroll(let dir, let pixels):
+            try c.encode("smoothScroll", forKey: .type)
+            try c.encode(dir, forKey: .direction)
+            try c.encode(pixels, forKey: .pixels)
         }
     }
 }

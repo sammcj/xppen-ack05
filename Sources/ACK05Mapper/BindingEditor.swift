@@ -18,21 +18,23 @@ struct BindingEditor: View {
     @State private var systemAction: SystemActionKind = .missionControl
     @State private var scrollDir: ScrollDirection = .up
     @State private var scrollAmount: Int = 3
+    @State private var smoothScrollPixels: Int = 80
     @State private var isRecording = false
 
     enum Kind: String, CaseIterable, Identifiable {
-        case unbound, keystroke, shell, appLaunch, applescript, text, system, scroll
+        case unbound, keystroke, shell, appLaunch, applescript, text, system, scroll, smoothScroll
         var id: String { rawValue }
         var label: String {
             switch self {
-            case .unbound:     return "Unbound"
-            case .keystroke:   return "Keystroke"
-            case .shell:       return "Shell command"
-            case .appLaunch:   return "Launch app"
-            case .applescript: return "AppleScript"
-            case .text:        return "Type text"
-            case .system:      return "System action"
-            case .scroll:      return "Scroll"
+            case .unbound:      return "Unbound"
+            case .keystroke:    return "Keystroke"
+            case .shell:        return "Shell command"
+            case .appLaunch:    return "Launch app"
+            case .applescript:  return "AppleScript"
+            case .text:         return "Type text"
+            case .system:       return "System action"
+            case .scroll:       return "Scroll (stepped)"
+            case .smoothScroll: return "Scroll (smooth, trackpad-style)"
             }
         }
     }
@@ -83,6 +85,17 @@ struct BindingEditor: View {
                     Text("Right").tag(ScrollDirection.right)
                 }
                 Stepper("Lines: \(scrollAmount)", value: $scrollAmount, in: 1...20)
+            case .smoothScroll:
+                Picker("Direction", selection: $scrollDir) {
+                    Text("Up").tag(ScrollDirection.up)
+                    Text("Down").tag(ScrollDirection.down)
+                    Text("Left").tag(ScrollDirection.left)
+                    Text("Right").tag(ScrollDirection.right)
+                }
+                Stepper("Pixels per tick: \(smoothScrollPixels)", value: $smoothScrollPixels, in: 10...400, step: 10)
+                Text("Animates ~180ms per dial tick with ease-out. Rapid ticks stack for a trackpad-like flick feel.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             HStack {
@@ -100,14 +113,15 @@ struct BindingEditor: View {
 
     private var isValid: Bool {
         switch kind {
-        case .unbound:     return false
-        case .keystroke:   return !keys.trimmingCharacters(in: .whitespaces).isEmpty
-        case .shell:       return !shellCommand.trimmingCharacters(in: .whitespaces).isEmpty
-        case .appLaunch:   return !bundleId.trimmingCharacters(in: .whitespaces).isEmpty
-        case .applescript: return !appleScript.trimmingCharacters(in: .whitespaces).isEmpty
-        case .text:        return !text.isEmpty
-        case .system:      return true
-        case .scroll:      return scrollAmount > 0
+        case .unbound:      return false
+        case .keystroke:    return !keys.trimmingCharacters(in: .whitespaces).isEmpty
+        case .shell:        return !shellCommand.trimmingCharacters(in: .whitespaces).isEmpty
+        case .appLaunch:    return !bundleId.trimmingCharacters(in: .whitespaces).isEmpty
+        case .applescript:  return !appleScript.trimmingCharacters(in: .whitespaces).isEmpty
+        case .text:         return !text.isEmpty
+        case .system:       return true
+        case .scroll:       return scrollAmount > 0
+        case .smoothScroll: return smoothScrollPixels > 0
         }
     }
 
@@ -118,12 +132,13 @@ struct BindingEditor: View {
         case .keystroke:
             let parts = keys.split(whereSeparator: { $0.isWhitespace }).map(String.init)
             action = .keystroke(keys: parts)
-        case .shell:       action = .shell(command: shellCommand)
-        case .appLaunch:   action = .appLaunch(bundleId: bundleId)
-        case .applescript: action = .applescript(source: appleScript)
-        case .text:        action = .text(string: text)
-        case .system:      action = .system(systemAction)
-        case .scroll:      action = .scroll(direction: scrollDir, amount: scrollAmount)
+        case .shell:        action = .shell(command: shellCommand)
+        case .appLaunch:    action = .appLaunch(bundleId: bundleId)
+        case .applescript:  action = .applescript(source: appleScript)
+        case .text:         action = .text(string: text)
+        case .system:       action = .system(systemAction)
+        case .scroll:       action = .scroll(direction: scrollDir, amount: scrollAmount)
+        case .smoothScroll: action = .smoothScroll(direction: scrollDir, pixels: smoothScrollPixels)
         }
         onSave(action)
     }
@@ -145,6 +160,8 @@ struct BindingEditor: View {
             kind = .system; systemAction = sa
         case .scroll(let dir, let amt):
             kind = .scroll; scrollDir = dir; scrollAmount = amt
+        case .smoothScroll(let dir, let px):
+            kind = .smoothScroll; scrollDir = dir; smoothScrollPixels = px
         }
     }
 
@@ -174,6 +191,7 @@ struct BindingEditor: View {
         case .text(let s):          return "⟩ " + s
         case .system(let s):        return "⚙ " + String(describing: s)
         case .scroll(let d, let a): return "⇅ \(d) × \(a)"
+        case .smoothScroll(let d, let p): return "〰 \(d) × \(p)px"
         }
     }
 

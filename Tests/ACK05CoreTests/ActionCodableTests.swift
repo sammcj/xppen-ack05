@@ -32,6 +32,10 @@ final class ActionCodableTests: XCTestCase {
         XCTAssertEqual(try roundTrip(.scroll(direction: .up, amount: 3)),
                        .scroll(direction: .up, amount: 3))
     }
+    func test_smoothScroll() throws {
+        XCTAssertEqual(try roundTrip(.smoothScroll(direction: .down, pixels: 80)),
+                       .smoothScroll(direction: .down, pixels: 80))
+    }
     func test_unknownType_rejects() {
         let bad = #"{"type":"telepathy","subject":"user"}"#.data(using: .utf8)!
         XCTAssertThrowsError(try JSONDecoder().decode(Action.self, from: bad))
