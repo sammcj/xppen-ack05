@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>dev.sodae.ack05d</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>@ACK05D_BIN@</string>
+    </array>
+
+    <!-- Start at login and keep running -->
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+        <key>Crashed</key>
+        <true/>
+    </dict>
+
+    <!-- Don't hammer if we're crashing -->
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+
+    <!-- Logs -->
+    <key>StandardOutPath</key>
+    <string>@LOG_DIR@/ack05d.out.log</string>
+    <key>StandardErrorPath</key>
+    <string>@LOG_DIR@/ack05d.err.log</string>
+
+    <!-- Required for IOHID + CGEvent access in a GUI session -->
+    <key>ProcessType</key>
+    <string>Interactive</string>
+    <key>LimitLoadToSessionType</key>
+    <string>Aqua</string>
+</dict>
+</plist>
