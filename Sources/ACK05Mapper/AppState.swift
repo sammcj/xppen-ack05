@@ -30,6 +30,7 @@ final class AppState: ObservableObject {
         // Stream updates from the daemon's status file.
         reader.start { [weak self] payload in
             guard let self else { return }
+            NSLog("ACK05Mapper: status update — lastPressedButton=\(String(describing: payload.lastPressedButton)) lastPressedAt=\(String(describing: payload.lastPressedAt))")
             Task { @MainActor in
                 self.status = payload
                 self.daemonLive = Self.isFresh(payload)
@@ -78,15 +79,21 @@ final class AppState: ObservableObject {
 
     private func refreshRecentlyPressed() {
         guard let pressedAt = status?.lastPressedAt,
-              let pressed = status?.lastPressedButton,
-              Date().timeIntervalSince(pressedAt) < recentWindow else {
+              let pressed = status?.lastPressedButton else {
+            NSLog("ACK05Mapper: refreshRecentlyPressed — no lastPressed fields in payload")
+            recentlyPressed = nil
+            return
+        }
+        let age = Date().timeIntervalSince(pressedAt)
+        NSLog("ACK05Mapper: refreshRecentlyPressed — pressed=\(pressed.rawValue) age=\(age)")
+        guard age < recentWindow else {
             recentlyPressed = nil
             return
         }
         recentlyPressed = pressed
         // Schedule auto-clear so the highlight fades if no new press arrives.
         pressClearTimer?.invalidate()
-        let remaining = recentWindow - Date().timeIntervalSince(pressedAt)
+        let remaining = recentWindow - age
         pressClearTimer = Timer.scheduledTimer(withTimeInterval: max(remaining, 0.05), repeats: false) { [weak self] _ in
             Task { @MainActor in self?.recentlyPressed = nil }
         }
