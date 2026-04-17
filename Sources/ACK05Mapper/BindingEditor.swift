@@ -50,12 +50,8 @@ struct BindingEditor: View {
                 Text("This button will not trigger any action.")
                     .foregroundStyle(.secondary)
             case .keystroke:
-                HStack {
-                    TextField("cmd shift z", text: $keys)
-                    Button(isRecording ? "Press keys…" : "Record") { beginRecording() }
-                        .disabled(isRecording)
-                }
-                Text("Space-separated names: cmd, shift, alt, ctrl, fn, a-z, 0-9, f1-f20, return, space, esc, etc.")
+                KeystrokeRecorder(text: $keys) { _ in }
+                Text("Click the box then press any combo. ESC cancels. Good 'safe' combos on macOS: ⌃⌥⇧⌘+A..Z — nothing binds those by default.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             case .shell:
@@ -152,24 +148,6 @@ struct BindingEditor: View {
         }
     }
 
-    // MARK: - keystroke recorder
-
-    private func beginRecording() {
-        isRecording = true
-        var token: Any?
-        token = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { event in
-            defer {
-                if let t = token {
-                    NSEvent.removeMonitor(t)
-                }
-                isRecording = false
-            }
-            let parts = Self.describeEvent(event)
-            keys = parts.joined(separator: " ")
-            return nil
-        }
-    }
-
     // MARK: - app picker
 
     private func pickApp() {
@@ -189,7 +167,7 @@ struct BindingEditor: View {
 
     static func describe(_ action: Action) -> String {
         switch action {
-        case .keystroke(let k):     return "⌨ " + k.joined(separator: "+")
+        case .keystroke(let k):     return "⌨ " + KeystrokeRecorder.prettify(k.joined(separator: " "))
         case .shell(let c):         return "$ " + c
         case .appLaunch(let id):    return "▶ " + id
         case .applescript:          return "AppleScript…"
@@ -215,23 +193,6 @@ struct BindingEditor: View {
         }
     }
 
-    private static func describeEvent(_ event: NSEvent) -> [String] {
-        var parts: [String] = []
-        let f = event.modifierFlags
-        if f.contains(.command) { parts.append("cmd") }
-        if f.contains(.shift)   { parts.append("shift") }
-        if f.contains(.option)  { parts.append("alt") }
-        if f.contains(.control) { parts.append("ctrl") }
-        if f.contains(.function) { parts.append("fn") }
-        // Character representation if printable, else keyCode placeholder.
-        if let chars = event.charactersIgnoringModifiers, !chars.isEmpty,
-           let first = chars.unicodeScalars.first, first.value >= 0x20 {
-            parts.append(String(first))
-        } else {
-            parts.append("key\(event.keyCode)")
-        }
-        return parts
-    }
 }
 
 extension SystemActionKind: CaseIterable {
