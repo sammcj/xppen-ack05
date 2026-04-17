@@ -70,12 +70,20 @@ struct MappingTab: View {
         HStack {
             Text("Profile").font(.headline)
             Spacer()
-            Menu(state.config?.profiles.first(where: { $0.id == selectedProfileID })?.name ?? "—") {
+            Menu(menuTitle) {
                 ForEach(state.config?.profiles ?? [], id: \.id) { profile in
-                    Button(profile.name) { selectedProfileID = profile.id }
+                    Button {
+                        selectedProfileID = profile.id
+                    } label: {
+                        if profile.id == state.config?.activeProfileId {
+                            Text("\(profile.name) ✓ active")
+                        } else {
+                            Text(profile.name)
+                        }
+                    }
                 }
             }
-            .frame(maxWidth: 200)
+            .frame(maxWidth: 220)
         }
         HStack {
             Button("+ New") { addProfile() }
@@ -83,9 +91,41 @@ struct MappingTab: View {
                 .disabled(selectedProfileID == nil)
             Button("Delete") { deleteProfile() }
                 .disabled((state.config?.profiles.count ?? 0) <= 1)
+            Spacer()
+            Button("Make Active") { makeActive() }
+                .disabled(!canMakeActive)
         }
         .buttonStyle(.borderless)
         .font(.caption)
+        if !isSelectedActive {
+            Text("⚠︎ You're editing a non-active profile. Button presses still fire the active profile until you 'Make Active'.")
+                .font(.caption)
+                .foregroundStyle(.orange)
+                .padding(.top, 2)
+        }
+    }
+
+    private var menuTitle: String {
+        guard let profile = currentProfile() else { return "—" }
+        if profile.id == state.config?.activeProfileId {
+            return "\(profile.name) (active)"
+        }
+        return profile.name
+    }
+
+    private var isSelectedActive: Bool {
+        guard let selectedProfileID, let active = state.config?.activeProfileId else { return false }
+        return selectedProfileID == active
+    }
+
+    private var canMakeActive: Bool {
+        guard let selectedProfileID else { return false }
+        return selectedProfileID != state.config?.activeProfileId
+    }
+
+    private func makeActive() {
+        guard let id = selectedProfileID else { return }
+        state.setActiveProfile(id)
     }
 
     // MARK: right — binding editor
