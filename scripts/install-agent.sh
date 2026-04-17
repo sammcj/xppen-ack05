@@ -21,6 +21,13 @@ UID_=$(id -u)
 
 mkdir -p "$BIN_DIR" "$LOG_DIR" "$AGENTS_DIR"
 
+# Config contains user shell commands / AppleScript source. Lock it to the
+# owner only so other local users (if any) can't read it.
+CONFIG_FILE="$INSTALL_DIR/config.json"
+if [[ -f "$CONFIG_FILE" ]]; then
+    chmod 600 "$CONFIG_FILE" || true
+fi
+
 echo "▸ Building release binary…"
 cd "$REPO_ROOT"
 swift build -c release --product ack05d >/dev/null

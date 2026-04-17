@@ -74,8 +74,8 @@ xppen/
 
 - [ ] **Step 1: Initialize git**
 
-Run: `cd /Users/sodae/projects/xppen && git init -b main`
-Expected: `Initialized empty Git repository in /Users/sodae/projects/xppen/.git/`
+Run: `cd <repo-root> && git init -b main`
+Expected: `Initialized empty Git repository in <repo-root>/.git/`
 
 - [ ] **Step 2: Write `.gitignore`**
 

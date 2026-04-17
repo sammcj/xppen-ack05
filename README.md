@@ -342,4 +342,4 @@ want a clean slate.
 
 ## License
 
-Personal project, no license declared. Not intended for redistribution.
+MIT — see `LICENSE`.
