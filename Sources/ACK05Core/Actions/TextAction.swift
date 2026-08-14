@@ -18,6 +18,8 @@ public struct TextAction: ActionExecutor {
             var utf16 = Array(String(scalar).utf16)
             down.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: &utf16)
             up.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: &utf16)
+            InjectedEventMarker.stamp(down)
+            InjectedEventMarker.stamp(up)
             down.post(tap: .cghidEventTap)
             up.post(tap: .cghidEventTap)
         }

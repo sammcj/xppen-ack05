@@ -15,6 +15,24 @@ struct AdvancedTab: View {
                     Text(state.connected ? "Connected" : "Disconnected")
                         .foregroundStyle(state.connected ? .green : .secondary)
                 }
+                if let path = state.status?.inputPath, path != .none {
+                    LabeledContent("Connection") {
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(path.displayName)
+                            if !path.supportsDialClick {
+                                Text("Connect over USB for the dial click")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                permissionRow("Input Monitoring",
+                              access: state.status?.inputMonitoring,
+                              settings: Permissions.inputMonitoringSettingsURL)
+                permissionRow("Accessibility",
+                              access: state.status?.accessibility,
+                              settings: Permissions.accessibilitySettingsURL)
                 if let bundle = state.status?.frontmostBundleID {
                     LabeledContent("Frontmost", value: bundle)
                 }
@@ -31,9 +49,10 @@ struct AdvancedTab: View {
                         Text(Self.label(b)).tag(b as ACK05Core.Button?)
                     }
                 }
-                Text("Pressing this button cycles through profiles. Dial click (K11) is not reliably detectable over BLE.")
+                Text("Pressing this button cycles through profiles. K11 only reports over USB or the 2.4GHz dongle, not Bluetooth.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Section("Danger zone") {
@@ -48,6 +67,23 @@ struct AdvancedTab: View {
         }
         .padding()
         .formStyle(.grouped)
+    }
+
+    @ViewBuilder
+    private func permissionRow(_ title: String,
+                               access: Permissions.Access?,
+                               settings: URL) -> some View {
+        if let access {
+            LabeledContent(title) {
+                Text(access.isGranted ? "Granted" : "Not granted")
+                    .foregroundStyle(access.isGranted ? .green : .red)
+            }
+            if !access.isGranted {
+                Button("Open \(title) settings…") {
+                    NSWorkspace.shared.open(settings)
+                }
+            }
+        }
     }
 
     private var cycleBinding: Binding<ACK05Core.Button?> {
@@ -79,7 +115,7 @@ struct AdvancedTab: View {
         case .b10: return "K10"
         case .dialCW: return "Dial CW"
         case .dialCCW: return "Dial CCW"
-        case .dialClick: return "Dial Click (unreliable over BLE)"
+        case .dialClick: return "Dial Click (K11)"
         }
     }
 }

@@ -1,4 +1,4 @@
-// swift-tools-version: 5.9
+// swift-tools-version: 6.0
 import PackageDescription
 
 let package = Package(
@@ -12,22 +12,26 @@ let package = Package(
     targets: [
         .target(
             name: "ACK05Core",
-            path: "Sources/ACK05Core"
+            path: "Sources/ACK05Core",
+            swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .executableTarget(
             name: "ack05d",
             dependencies: ["ACK05Core"],
-            path: "Sources/ack05d"
+            path: "Sources/ack05d",
+            swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .executableTarget(
             name: "ACK05Mapper",
             dependencies: ["ACK05Core"],
-            path: "Sources/ACK05Mapper"
+            path: "Sources/ACK05Mapper",
+            swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .testTarget(
             name: "ACK05CoreTests",
             dependencies: ["ACK05Core"],
-            path: "Tests/ACK05CoreTests"
+            path: "Tests/ACK05CoreTests",
+            swiftSettings: [.swiftLanguageMode(.v6)]
         ),
     ]
 )

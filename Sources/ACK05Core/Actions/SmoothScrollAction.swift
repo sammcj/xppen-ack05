@@ -27,64 +27,72 @@ public struct SmoothScrollAction: ActionExecutor {
     private static let duration: TimeInterval = 0.18
     private static let idleTimeout: TimeInterval = 0.5
 
-    // Shared state for direction tracking + cancellation.
-    private static let lock = NSLock()
-    private static var committedDir: ScrollDirection?    // direction we're actively animating
-    private static var pendingReverseDir: ScrollDirection?
-    private static var lastTickAt: Date?
-    private static var generation: Int = 0
+    /// Direction tracking and animation cancellation, shared across every
+    /// invocation. All access goes through the lock, hence `@unchecked`.
+    private final class State: @unchecked Sendable {
+        private let lock = NSLock()
+        private var committedDir: ScrollDirection?
+        private var pendingReverseDir: ScrollDirection?
+        private var lastTickAt: Date?
+        private var generation = 0
+
+        /// Applies one dial tick. Returns whether to animate, and the
+        /// generation that animation must keep matching to stay alive.
+        func tick(_ dir: ScrollDirection, idleTimeout: TimeInterval) -> (animate: Bool, generation: Int) {
+            lock.lock()
+            defer { lock.unlock() }
+
+            if let last = lastTickAt, Date().timeIntervalSince(last) > idleTimeout {
+                committedDir = nil
+                pendingReverseDir = nil
+                generation &+= 1
+            }
+            lastTickAt = Date()
+
+            let animate: Bool
+            if committedDir == nil {
+                committedDir = dir
+                pendingReverseDir = nil
+                animate = true
+            } else if committedDir == dir {
+                pendingReverseDir = nil
+                animate = true
+            } else if pendingReverseDir == dir {
+                // Second tick in the reversed direction commits the reversal.
+                committedDir = dir
+                pendingReverseDir = nil
+                generation &+= 1
+                animate = true
+            } else {
+                // First tick opposite to the committed direction brakes only.
+                generation &+= 1
+                pendingReverseDir = dir
+                animate = false
+            }
+            return (animate, generation)
+        }
+
+        func isCurrent(_ generation: Int) -> Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return self.generation == generation
+        }
+    }
+
+    private static let state = State()
 
     public func execute() throws {
         let dir = direction
         let total = max(pixels, 1)
 
-        var shouldAnimate = false
-        var myGeneration = 0
-
-        Self.lock.lock()
-        // Reset state if we've been idle long enough.
-        if let last = Self.lastTickAt, Date().timeIntervalSince(last) > Self.idleTimeout {
-            Self.committedDir = nil
-            Self.pendingReverseDir = nil
-            Self.generation &+= 1
-        }
-        Self.lastTickAt = Date()
-
-        if Self.committedDir == nil {
-            // Idle → start fresh in this direction.
-            Self.committedDir = dir
-            Self.pendingReverseDir = nil
-            shouldAnimate = true
-        } else if Self.committedDir == dir {
-            // Continuing the committed direction.
-            Self.pendingReverseDir = nil
-            shouldAnimate = true
-        } else if Self.pendingReverseDir == dir {
-            // Second tick in the reversed direction → commit the reversal.
-            Self.committedDir = dir
-            Self.pendingReverseDir = nil
-            Self.generation &+= 1  // cancel any lingering stale animation
-            shouldAnimate = true
-        } else {
-            // First tick opposite to committed direction → brake only.
-            Self.generation &+= 1       // cancel any in-flight committed animation
-            Self.pendingReverseDir = dir
-            shouldAnimate = false
-        }
-        myGeneration = Self.generation
-        Self.lock.unlock()
-
+        let (shouldAnimate, myGeneration) = Self.state.tick(dir, idleTimeout: Self.idleTimeout)
         guard shouldAnimate else { return }
 
         Self.queue.async {
             let interval = Self.duration / Double(Self.steps)
             var posted: Int = 0
             for step in 1...Self.steps {
-                // Bail if a reversal invalidated our generation.
-                Self.lock.lock()
-                let stillValid = Self.generation == myGeneration
-                Self.lock.unlock()
-                guard stillValid else { return }
+                guard Self.state.isCurrent(myGeneration) else { return }
 
                 let p = Double(step) / Double(Self.steps)
                 let eased = 1 - (1 - p) * (1 - p)

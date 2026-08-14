@@ -29,13 +29,13 @@ final class AppState: ObservableObject {
         // Stream updates from the daemon's status file.
         reader.start { [weak self] payload in
             guard let self else { return }
-            NSLog("ACK05Mapper: status update — lastPressedButton=\(String(describing: payload.lastPressedButton)) lastPressedAt=\(String(describing: payload.lastPressedAt))")
             Task { @MainActor in
                 self.status = payload
                 self.daemonLive = Self.isFresh(payload)
                 self.refreshRecentlyPressed()
             }
         }
+        reader.setPolling(fast: false)
         // Reload config from disk whenever the daemon rewrites it.
         store.startWatching { [weak self] newConfig in
             Task { @MainActor in
@@ -53,6 +53,11 @@ final class AppState: ObservableObject {
     }
 
     var connected: Bool { daemonLive && (status?.connected ?? false) }
+
+    /// The live-press glow needs a fast poll; the menu-bar label does not.
+    func setWindowVisible(_ visible: Bool) {
+        reader.setPolling(fast: visible)
+    }
 
     func setActiveProfile(_ id: String) {
         guard var cfg = config else { return }

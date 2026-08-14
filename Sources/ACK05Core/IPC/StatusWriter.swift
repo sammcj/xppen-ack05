@@ -4,7 +4,8 @@ import os
 /// Writes `StatusPayload` snapshots to `status.json` from the daemon side.
 /// Caller invokes `update(with:)` on relevant state changes; a 1 s heartbeat
 /// timer also re-writes so consumers can detect a stalled daemon by mtime.
-public final class StatusWriter {
+/// `@unchecked Sendable`: every mutable field is touched only on `queue`.
+public final class StatusWriter: @unchecked Sendable {
     private let path: URL
     private var current: StatusPayload?
     private var timer: DispatchSourceTimer?
@@ -30,19 +31,10 @@ public final class StatusWriter {
             let t = DispatchSource.makeTimerSource(queue: self.queue)
             t.schedule(deadline: .now() + interval, repeating: interval)
             t.setEventHandler { [weak self] in
-                guard let self, var p = self.current else { return }
-                // Refresh timestamp so readers see liveness.
-                p = StatusPayload(generatedAt: Date(),
-                                  daemonPID: p.daemonPID,
-                                  connected: p.connected,
-                                  activeProfileID: p.activeProfileID,
-                                  activeProfileName: p.activeProfileName,
-                                  manualOverrideActive: p.manualOverrideActive,
-                                  frontmostBundleID: p.frontmostBundleID,
-                                  profiles: p.profiles,
-                                  lastError: p.lastError)
-                self.current = p
-                self.write(p)
+                guard let self, let p = self.current else { return }
+                let refreshed = p.refreshed(at: Date())
+                self.current = refreshed
+                self.write(refreshed)
             }
             t.resume()
             self.timer = t
@@ -60,7 +52,7 @@ public final class StatusWriter {
         do {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            encoder.dateEncodingStrategy = .iso8601
+            StatusDateCoding.configure(encoder)
             let data = try encoder.encode(payload)
             try data.write(to: path, options: [.atomic])
         } catch {

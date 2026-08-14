@@ -26,10 +26,12 @@ public struct KeystrokeAction: ActionExecutor {
 
         let down = CGEvent(keyboardEventSource: source, virtualKey: primary, keyDown: true)
         down?.flags = flags
+        down.map(InjectedEventMarker.stamp)
         down?.post(tap: .cghidEventTap)
 
         let up = CGEvent(keyboardEventSource: source, virtualKey: primary, keyDown: false)
         up?.flags = flags
+        up.map(InjectedEventMarker.stamp)
         up?.post(tap: .cghidEventTap)
     }
 }

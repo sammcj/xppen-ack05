@@ -104,6 +104,10 @@ public final class KeystrokeSuppressor {
             return Unmanaged.passUnretained(event)
         }
 
+        if InjectedEventMarker.isOurs(event) {
+            return Unmanaged.passUnretained(event)
+        }
+
         if type == .scrollWheel {
             // Dial CW/CCW arrive as Ctrl+Keypad+/- key events, not scrollWheel; we pass scrollWheel through.
             return Unmanaged.passUnretained(event)

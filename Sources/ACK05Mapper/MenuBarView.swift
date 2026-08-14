@@ -3,6 +3,7 @@ import ACK05Core
 
 struct MenuBarView: View {
     @EnvironmentObject var state: AppState
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         Group {
@@ -50,10 +51,8 @@ struct MenuBarView: View {
 
     @ViewBuilder
     private var utilitySection: some View {
-        SettingsLink {
-            Text("Preferences…")
-        }
-        .keyboardShortcut(",")
+        Button("Preferences…") { showSettings() }
+            .keyboardShortcut(",")
         Button("Reveal config in Finder") {
             let url = ConfigStore.defaultPath
             NSWorkspace.shared.activateFileViewerSelecting([url])
@@ -66,5 +65,9 @@ struct MenuBarView: View {
 
     private func isActive(_ id: String) -> Bool {
         state.status?.activeProfileID == id
+    }
+
+    private func showSettings() {
+        SettingsWindow.present { openSettings() }
     }
 }

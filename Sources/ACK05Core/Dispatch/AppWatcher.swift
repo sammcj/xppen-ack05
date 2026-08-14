@@ -4,8 +4,10 @@ import AppKit
 /// Tracks the bundle-ID of the current frontmost application and invokes
 /// `onChange` whenever it changes. Backed by `NSWorkspace`'s activation
 /// notification; no polling.
-public final class AppWatcher {
-    public typealias ChangeHandler = (String?) -> Void
+/// `@unchecked Sendable`: created and used from the main thread, and the
+/// notification observer is registered on the main queue.
+public final class AppWatcher: @unchecked Sendable {
+    public typealias ChangeHandler = @Sendable (String?) -> Void
 
     public private(set) var currentBundleID: String?
     public var onChange: ChangeHandler?

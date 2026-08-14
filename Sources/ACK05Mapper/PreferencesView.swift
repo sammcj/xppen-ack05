@@ -15,7 +15,9 @@ struct PreferencesView: View {
             AdvancedTab()
                 .tabItem { Label("Advanced", systemImage: "gear") }
         }
-        .frame(minWidth: 640, minHeight: 480)
+        .frame(minWidth: 760, minHeight: 560)
         .environmentObject(state)
+        .onAppear { state.setWindowVisible(true) }
+        .onDisappear { state.setWindowVisible(false) }
     }
 }

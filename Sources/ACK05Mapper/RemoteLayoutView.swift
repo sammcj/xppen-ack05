@@ -9,12 +9,19 @@ struct RemoteLayoutView: View {
     @EnvironmentObject var state: AppState
     @Binding var selected: ACK05Core.Button
 
+    private let unit: CGFloat = 54
+    private let gap: CGFloat = 6
+
+    /// K7 spans rows 1-2, K9 spans two columns, so the block is 4 units wide by 3 tall.
+    private var blockWidth: CGFloat { unit * 4 + gap * 3 }
+    private var blockHeight: CGFloat { unit * 3 + gap * 2 }
+
     var body: some View {
-        HStack(alignment: .top, spacing: 16) {
+        HStack(alignment: .center, spacing: 28) {
             dial
             keyGrid
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 10)
     }
 
     // MARK: - dial
@@ -22,93 +29,85 @@ struct RemoteLayoutView: View {
     private var dial: some View {
         ZStack {
             Circle()
-                .stroke(Color.secondary.opacity(0.5), lineWidth: 2)
-                .frame(width: 140, height: 140)
+                .stroke(Color.secondary.opacity(0.35), lineWidth: 10)
 
-            // Rotation hints
-            Text("↺").font(.title).offset(x: -50)
-                .foregroundStyle(isActive(.dialCCW) ? Color.accentColor : .secondary)
-            Text("↻").font(.title).offset(x: 50)
-                .foregroundStyle(isActive(.dialCW) ? Color.accentColor : .secondary)
+            rotationZone(.dialCCW, glyph: "↺", edge: .leading)
+            rotationZone(.dialCW, glyph: "↻", edge: .trailing)
 
-            // Tap zones for CW / CCW (invisible, for click-to-select)
-            HStack(spacing: 0) {
-                Rectangle().fill(Color.clear).frame(width: 60, height: 140)
-                    .contentShape(Rectangle())
-                    .onTapGesture { selected = .dialCCW }
-                Rectangle().fill(Color.clear).frame(width: 20, height: 140)
-                Rectangle().fill(Color.clear).frame(width: 60, height: 140)
-                    .contentShape(Rectangle())
-                    .onTapGesture { selected = .dialCW }
-            }
-            .frame(width: 140, height: 140)
-
-            // K11 center
-            KeyCell(label: "K11",
-                    sub: "dial click",
-                    disabled: true,
-                    isSelected: selected == .dialClick,
-                    isPressed: isActive(.dialClick))
-                .frame(width: 64, height: 64)
-                .onTapGesture { selected = .dialClick }
+            keyCell(.dialClick, "K11", sub: "dial click")
+                .frame(width: unit + 14, height: unit + 14)
         }
-        .frame(width: 160)
+        .frame(width: blockHeight, height: blockHeight)
+    }
+
+    /// Half of the ring: a tappable arc-ish region with its direction glyph.
+    private func rotationZone(_ button: ACK05Core.Button,
+                              glyph: String,
+                              edge: HorizontalAlignment) -> some View {
+        let active = isActive(button)
+        return HStack {
+            if edge == .trailing { Spacer() }
+            Text(glyph)
+                .font(.system(size: 26, weight: .medium))
+                .foregroundStyle(active ? Color.accentColor : Color.secondary)
+                .frame(width: 44, height: blockHeight)
+                .contentShape(Rectangle())
+                .onTapGesture { selected = button }
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(Color.accentColor, lineWidth: selected == button ? 2 : 0)
+                        .padding(.vertical, 44)
+                )
+            if edge == .leading { Spacer() }
+        }
+        .frame(width: blockHeight, height: blockHeight)
     }
 
     // MARK: - key grid
 
     private var keyGrid: some View {
-        HStack(alignment: .top, spacing: 6) {
-            VStack(spacing: 6) {
-                HStack(spacing: 6) {
-                    key(.b1, "K1")
-                    key(.b2, "K2")
-                    key(.b3, "K3")
+        VStack(spacing: gap) {
+            HStack(alignment: .top, spacing: gap) {
+                VStack(spacing: gap) {
+                    HStack(spacing: gap) {
+                        key(.b1, "K1")
+                        key(.b2, "K2")
+                        key(.b3, "K3")
+                    }
+                    HStack(spacing: gap) {
+                        key(.b4, "K4")
+                        key(.b5, "K5")
+                        key(.b6, "K6")
+                    }
                 }
-                HStack(spacing: 6) {
-                    key(.b4, "K4")
-                    key(.b5, "K5")
-                    key(.b6, "K6")
-                }
-                HStack(spacing: 6) {
-                    key(.b8, "K8")
-                    keyWide(.b9, "K9")
-                    key(.b10, "K10")
-                }
+                key(.b7, "K7", height: unit * 2 + gap)
             }
-            keyTall(.b7, "K7")
+            HStack(spacing: gap) {
+                key(.b8, "K8")
+                key(.b9, "K9", width: unit * 2 + gap)
+                key(.b10, "K10")
+            }
         }
+        .frame(width: blockWidth, height: blockHeight)
     }
 
     // MARK: - helpers
 
-    private func key(_ button: ACK05Core.Button, _ label: String) -> some View {
-        KeyCell(label: label,
-                sub: nil,
-                disabled: false,
-                isSelected: selected == button,
-                isPressed: isActive(button))
-            .frame(width: 56, height: 56)
-            .onTapGesture { selected = button }
+    private func key(_ button: ACK05Core.Button,
+                     _ label: String,
+                     width: CGFloat? = nil,
+                     height: CGFloat? = nil) -> some View {
+        keyCell(button, label, sub: nil)
+            .frame(width: width ?? unit, height: height ?? unit)
     }
 
-    private func keyWide(_ button: ACK05Core.Button, _ label: String) -> some View {
+    private func keyCell(_ button: ACK05Core.Button,
+                         _ label: String,
+                         sub: String?) -> some View {
         KeyCell(label: label,
-                sub: nil,
-                disabled: false,
+                sub: sub,
                 isSelected: selected == button,
                 isPressed: isActive(button))
-            .frame(width: 118, height: 56)
-            .onTapGesture { selected = button }
-    }
-
-    private func keyTall(_ button: ACK05Core.Button, _ label: String) -> some View {
-        KeyCell(label: label,
-                sub: nil,
-                disabled: false,
-                isSelected: selected == button,
-                isPressed: isActive(button))
-            .frame(width: 56, height: 118)
             .onTapGesture { selected = button }
     }
 
@@ -120,30 +119,30 @@ struct RemoteLayoutView: View {
 private struct KeyCell: View {
     let label: String
     let sub: String?
-    let disabled: Bool
     let isSelected: Bool
     let isPressed: Bool
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 6)
+            RoundedRectangle(cornerRadius: 7)
                 .fill(fillColor)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 6)
+                    RoundedRectangle(cornerRadius: 7)
                         .stroke(borderColor, lineWidth: isSelected ? 2 : 1)
                 )
-            VStack(spacing: 2) {
+            VStack(spacing: 1) {
                 Text(label)
-                    .font(.system(.body, design: .rounded))
+                    .font(.system(.callout, design: .rounded))
                     .fontWeight(.medium)
                 if let sub {
-                    Text(sub).font(.system(size: 9)).foregroundStyle(.secondary)
+                    Text(sub)
+                        .font(.system(size: 9))
+                        .foregroundStyle(.secondary)
                 }
             }
-            .foregroundStyle(disabled ? Color.secondary : .primary)
         }
+        .contentShape(RoundedRectangle(cornerRadius: 7))
         .animation(.easeOut(duration: 0.15), value: isPressed)
-        .help(disabled ? "K11 dial-click is not detectable over BLE — shown for reference only" : "")
     }
 
     private var fillColor: Color {
@@ -153,8 +152,7 @@ private struct KeyCell: View {
     }
 
     private var borderColor: Color {
-        if isPressed { return Color.accentColor }
-        if isSelected { return Color.accentColor }
+        if isPressed || isSelected { return Color.accentColor }
         return Color.secondary.opacity(0.3)
     }
 }

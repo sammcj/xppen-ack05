@@ -53,13 +53,10 @@ struct BindingEditor: View {
                     .foregroundStyle(.secondary)
             case .keystroke:
                 KeystrokeRecorder(text: $keys) { _ in }
-                Text("Click the box then press any combo. ESC cancels. Good 'safe' combos on macOS: ⌃⌥⇧⌘+A..Z — nothing binds those by default.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                caption("Click the box then press any combo. ESC cancels. Safe combos on macOS: ⌃⌥⇧⌘+A..Z, nothing binds those by default.")
             case .shell:
                 TextField("/bin/sh -c …", text: $shellCommand)
-                Text("Runs via /bin/sh -c. Stderr logged via os_log.")
-                    .font(.caption).foregroundStyle(.secondary)
+                caption("Runs via /bin/sh -c. Stderr logged via os_log.")
             case .appLaunch:
                 HStack {
                     TextField("com.apple.Safari", text: $bundleId)
@@ -93,9 +90,7 @@ struct BindingEditor: View {
                     Text("Right").tag(ScrollDirection.right)
                 }
                 Stepper("Pixels per tick: \(smoothScrollPixels)", value: $smoothScrollPixels, in: 10...400, step: 10)
-                Text("Animates ~180ms per dial tick with ease-out. Rapid ticks stack for a trackpad-like flick feel.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                caption("Animates ~180ms per dial tick with ease-out. Rapid ticks stack for a trackpad-like flick feel.")
             }
 
             HStack {
@@ -109,6 +104,13 @@ struct BindingEditor: View {
         }
         .onAppear(perform: populateFromAction)
         .onChange(of: action) { _, _ in populateFromAction() }
+    }
+
+    private func caption(_ s: String) -> some View {
+        Text(s)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var isValid: Bool {

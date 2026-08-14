@@ -27,11 +27,13 @@ struct MappingTab: View {
 
                 Divider()
 
-                HSplitView {
+                HStack(alignment: .top, spacing: 0) {
                     leftPanel
-                        .frame(minWidth: 240)
+                        .frame(width: 300)
+                    Divider()
+                        .padding(.horizontal, 14)
                     rightPanel
-                        .frame(minWidth: 360)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .padding()
@@ -98,9 +100,10 @@ struct MappingTab: View {
         .buttonStyle(.borderless)
         .font(.caption)
         if !isSelectedActive {
-            Text("⚠︎ You're editing a non-active profile. Button presses still fire the active profile until you 'Make Active'.")
+            Text("⚠︎ You're editing a non-active profile. Presses still fire the active one until you choose Make Active.")
                 .font(.caption)
                 .foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 2)
         }
     }
@@ -142,7 +145,6 @@ struct MappingTab: View {
             )
             Spacer()
         }
-        .padding(.leading, 8)
     }
 
     // MARK: - helpers
